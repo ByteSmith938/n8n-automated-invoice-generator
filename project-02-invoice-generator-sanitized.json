@@ -1,0 +1,424 @@
+{
+  "name": "02 - Automated Invoice Generator",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Automated Invoice Generator",
+        "formDescription": "Fill in the details below to generate your invoice.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Customer Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Customer Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Customer Phone",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "invoice date",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "product/service name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "quantity",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Unit Price (₹)",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "GST Rate (%)",
+              "fieldType": "number",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e7077657-764a-4fe7-917f-c7f7d343aa4f",
+      "name": "On form submission"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\n// Read form values\nconst quantity = Number(data.quantity);\nconst unitPrice = Number(data[\"Unit Price (₹)\"]);\nconst gstRate = Number(data[\"GST Rate (%)\"]);\n\n// Calculate invoice amounts\nconst subtotal = quantity * unitPrice;\nconst gstAmount = (subtotal * gstRate) / 100;\nconst grandTotal = subtotal + gstAmount;\n\n// Return processed invoice data\nreturn [\n  {\n    json: {\n      ...data,\n      subtotal,\n      gstAmount,\n      grandTotal\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "0445cd3c-05cc-4273-8d2b-30e826291148",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst invoiceNumber = `INV-${Date.now()}`;\n\nconst html = `\n<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"UTF-8\">\n<style>\n  body {\n    font-family: Arial, sans-serif;\n    padding: 40px;\n    color: #333;\n  }\n\n  .header {\n    display: flex;\n    justify-content: space-between;\n    border-bottom: 2px solid #333;\n    padding-bottom: 20px;\n  }\n\n  h1 { color: #2563eb; }\n\n  table {\n    width: 100%;\n    border-collapse: collapse;\n    margin-top: 30px;\n  }\n\n  th, td {\n    padding: 12px;\n    border: 1px solid #ddd;\n    text-align: left;\n  }\n\n  th { background: #f1f5f9; }\n\n  .total {\n    margin-top: 25px;\n    text-align: right;\n    font-size: 18px;\n  }\n\n  .grand-total {\n    font-size: 24px;\n    font-weight: bold;\n    color: #2563eb;\n  }\n</style>\n</head>\n\n<body>\n\n<div class=\"header\">\n  <div>\n    <h1>YOUR BUSINESS</h1>\n    <p>Product Sales Invoice</p>\n  </div>\n\n  <div>\n    <h2>INVOICE</h2>\n    <p>Invoice No: ${invoiceNumber}</p>\n    <p>Date: ${data[\"invoice date\"]}</p>\n  </div>\n</div>\n\n<h3>Bill To</h3>\n<p>${data[\"Customer Name\"]}</p>\n<p>${data[\"Customer Email\"]}</p>\n<p>${data[\"Customer Phone\"]}</p>\n\n<table>\n  <tr>\n    <th>Product</th>\n    <th>Quantity</th>\n    <th>Unit Price</th>\n    <th>Subtotal</th>\n  </tr>\n\n  <tr>\n    <td>${data[\"product/service name\"]}</td>\n    <td>${data.quantity}</td>\n    <td>₹${data[\"Unit Price (₹)\"]}</td>\n    <td>₹${data.subtotal}</td>\n  </tr>\n</table>\n\n<div class=\"total\">\n  <p>Subtotal: ₹${data.subtotal}</p>\n  <p>GST (${data[\"GST Rate (%)\"]}%): ₹${data.gstAmount}</p>\n\n  <p class=\"grand-total\">\n    Grand Total: ₹${data.grandTotal}\n  </p>\n</div>\n\n<p>Thank you for your purchase!</p>\n\n</body>\n</html>\n`;\n\nreturn [{\n  json: {\n    ...data,\n    invoiceNumber,\n    html\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "40ec4f4d-6735-4ac3-945f-935eade0d4c7",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:3000/forms/chromium/convert/html",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "aecea91b-5d7b-48d8-a617-f769d02b39fc",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n\nconst html = item.json.html;\n\nif (!html) {\n  throw new Error('HTML field is missing from the previous node');\n}\n\nconst binaryData = await this.helpers.prepareBinaryData(\n  Buffer.from(html, 'utf8'),\n  'index.html',\n  'text/html'\n);\n\nreturn [\n  {\n    json: item.json,\n    binary: {\n      data: binaryData\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        0
+      ],
+      "id": "dd1e7ecc-358a-46b9-b0b7-2768ff1209eb",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1360,
+        384
+      ],
+      "id": "a8941145-14f7-456d-a189-b78182c49d98",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json[\"Customer Email\"] }}",
+        "subject": "={{ 'Invoice ' + $('Code in JavaScript1').item.json.invoiceNumber + ' - Your Business' }}",
+        "message": "=<h2>Thank you for your purchase!</h2>  <p>Hi {{ $('Code in JavaScript1').item.json[\"Customer Name\"] }},</p>  <p>Your invoice has been generated successfully.</p>  <p><b>Invoice Number:</b> {{ $('Code in JavaScript1').item.json.invoiceNumber }}</p>  <p><b>Invoice Date:</b> {{ $('Code in JavaScript1').item.json[\"invoice date\"] }}</p>  <p><b>Grand Total:</b> ₹{{ $('Code in JavaScript1').item.json.grandTotal }}</p>  <p>Please find your invoice PDF attached to this email.</p>  <p>Thank you for choosing us!</p>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {}
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        384
+      ],
+      "id": "7688cadd-ceca-46ce-9344-f772b886c9e9",
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_DOCUMENT_ID",
+          "mode": "list",
+          "cachedResultName": "YOUR_GOOGLE_SHEET_NAME"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Grand Total": "={{ $('Code in JavaScript1').item.json.grandTotal }}",
+            "GST Amount": "={{ $('Code in JavaScript1').item.json.gstAmount }}",
+            "GST Rate": "={{ $('Code in JavaScript1').item.json[\"GST Rate (%)\"] }}",
+            "Subtotal": "={{ $('Code in JavaScript1').item.json.subtotal }}",
+            "Unit Price": "={{ $('Code in JavaScript1').item.json[\"Unit Price (₹)\"] }}",
+            "Quantity": "={{ $('Code in JavaScript1').item.json.quantity }}",
+            "Product / Service": "={{ $('Code in JavaScript1').item.json[\"product/service name\"] }}",
+            "Customer Phone": "={{ $('Code in JavaScript1').item.json[\"Customer Phone\"] }}",
+            "Customer Email": "={{ $('Code in JavaScript1').item.json[\"Customer Email\"] }}",
+            "Customer Name": "={{ $('Code in JavaScript1').item.json[\"Customer Name\"] }}",
+            "Invoice Date": "={{ $('Code in JavaScript1').item.json[\"invoice date\"] }}",
+            "Invoice Number": "={{ $('Code in JavaScript1').item.json.invoiceNumber }}",
+            "Invoice Name": "Product Sales Invoice"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Invoice Number",
+              "displayName": "Invoice Number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Invoice Date",
+              "displayName": "Invoice Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Invoice Name",
+              "displayName": "Invoice Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Name",
+              "displayName": "Customer Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Email",
+              "displayName": "Customer Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Customer Phone",
+              "displayName": "Customer Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product / Service",
+              "displayName": "Product / Service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Quantity",
+              "displayName": "Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Unit Price",
+              "displayName": "Unit Price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Subtotal",
+              "displayName": "Subtotal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GST Rate",
+              "displayName": "GST Rate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GST Amount",
+              "displayName": "GST Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Grand Total",
+              "displayName": "Grand Total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1808,
+        384
+      ],
+      "id": "13a0f69b-5cf2-41b4-9142-70cd0828c401",
+      "name": "Append row in sheet"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "22b5c8f9-4891-4ddb-afb4-0377611e0a06",
+  "meta": {},
+  "nodeGroups": [],
+  "id": "SEjO7vBznmp815jc",
+  "tags": []
+}
